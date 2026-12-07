@@ -1,0 +1,21 @@
+# 비밀 정보 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+
+# 가상환경 / 캐시
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# 개인 녹음 파일은 제외, TTS 샘플(sample_*.wav)만 커밋
+data/audio/*
+!data/audio/.gitkeep
+!data/audio/sample_*.wav
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

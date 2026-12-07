@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="page-title">음성 메모 → 비즈니스 메일</h1>
+<p class="lead">
+  음성 메모에서 수신자와 용건을 추출하고, 품질 검수({{ PASS_SCORE }}점 이상 통과 · 최대 {{ MAX_ITERATIONS }}회 보완)를 거쳐 메일을 발송합니다.
+</p>
+
+{% if error %}
+<div class="alert">⚠️ {{ error }}</div>
+{% endif %}
+
+<div class="grid">
+  <section class="card">
+    <h2>음성 메일 처리</h2>
+    <form method="post" action="/ui/process" id="process-form">
+      <label for="audio_path">음성 파일</label>
+      <input id="audio_path" name="audio_path" list="audio-files" value="{{ form.audio_path }}"
+             placeholder="data/audio/sample_known.wav" required autocomplete="off">
+      <datalist id="audio-files">
+        {% for f in audio_files %}<option value="{{ f }}">{% endfor %}
+      </datalist>
+      <p class="hint">data/audio 폴더의 파일 {{ audio_files | length }}개가 자동완성 목록에 있습니다. 다른 경로를 직접 입력해도 됩니다.</p>
+
+      <label for="thread_id">thread_id</label>
+      <input id="thread_id" name="thread_id" value="{{ form.thread_id }}" required autocomplete="off">
+      <p class="hint">실행 이력을 구분하는 ID입니다. 음성 메모마다 새 ID를 쓰는 것을 권장합니다.</p>
+
+      <div class="actions">
+        <button type="submit" id="submit-btn">▶ 실행</button>
+        <span id="loading" class="small muted" hidden>오디오 분석 · 품질 검수 중입니다… (1~2분 걸릴 수 있어요)</span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>실행 이력 조회</h2>
+    <form method="get" action="/ui/lookup">
+      <label for="lookup">thread_id</label>
+      <input id="lookup" name="thread_id" placeholder="mail-..." required autocomplete="off">
+      <div class="actions">
+        <button type="submit" class="secondary">조회</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<section class="card">
+  <h2>최근 실행</h2>
+  {% if recent %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>thread_id</th><th>수신자</th><th>제목</th><th>상태</th><th>마지막 저장</th></tr>
+      </thead>
+      <tbody>
+        {% for t in recent %}
+        <tr>
+          <td class="mono"><a href="/ui/threads/{{ t.thread_id | urlencode }}">{{ t.thread_id }}</a></td>
+          <td>{{ t.recipient_name or "-" }}</td>
+          <td>{{ t.subject or "-" }}</td>
+          <td><span class="badge {{ t.status | status_kind }}">{{ t.status or "미완료" }}</span></td>
+          <td class="small muted">{{ t.ts | kst }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">아직 실행 기록이 없습니다.</p>
+  {% endif %}
+</section>
+
+<script>
+  // 실행은 오래 걸리므로 중복 제출을 막고 진행 중 표시
+  document.getElementById("process-form").addEventListener("submit", () => {
+    const btn = document.getElementById("submit-btn");
+    btn.disabled = true;
+    btn.textContent = "처리 중…";
+    document.getElementById("loading").hidden = false;
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% macro pips(score) -%}
+<span class="pips {{ '' if (score or 0) >= PASS_SCORE else 'warn' }}">
+  {%- for i in range(1, 6) %}<i class="{{ 'on' if score and i <= score else '' }}"></i>{% endfor -%}
+</span>
+{%- endmacro %}
+
+{% block title %}{{ state.subject or thread_id }} · {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="result-head">
+  <div>
+    <p class="small muted mono" style="margin:0">thread_id · {{ thread_id }}</p>
+    <h1 class="page-title">{{ state.subject or "(제목 없음)" }}</h1>
+  </div>
+  <span class="badge {{ status_kind }}">{{ state.status or "미완료" }}</span>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <span class="stat-label">최종 품질 점수</span>
+    <span class="stat-value">{{ state.quality_score if state.quality_score is not none else "-" }}<small> / 5</small></span>
+    {{ pips(state.quality_score) }}
+  </div>
+  <div class="stat">
+    <span class="stat-label">보완 횟수</span>
+    <span class="stat-value">{{ state.iteration_count or 0 }}<small> / {{ MAX_ITERATIONS }}</small></span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">주소록 처리</span>
+    <span class="stat-value text">{{ CONTACT_STATUS_LABELS.get(state.contact_status, "-") }}</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">발송 시각</span>
+    <span class="stat-value text">{{ state.sent_at | kst }}</span>
+  </div>
+</div>
+
+<div class="grid">
+  <section class="card">
+    <h2>📧 최종 메일</h2>
+    <dl class="mail-head">
+      <dt>받는 사람</dt>
+      <dd>
+        {{ state.recipient_name or "-" }} &lt;<span class="mono">{{ state.recipient_email or "-" }}</span>&gt;
+        {% if state.contact_status %}<span class="badge accent">{{ CONTACT_STATUS_LABELS.get(state.contact_status) }}</span>{% endif %}
+      </dd>
+      <dt>제목</dt>
+      <dd><strong>{{ state.subject or "-" }}</strong></dd>
+      <dt>마감 기한</dt>
+      <dd>{{ state.deadline or "없음" }}</dd>
+    </dl>
+    <div class="mail-body">{{ state.body or "(본문 없음)" }}</div>
+  </section>
+
+  <section class="card">
+    <h2>🎙️ 원본 음성</h2>
+    {% if audio_url %}
+    <audio controls preload="none" src="{{ audio_url }}"></audio>
+    {% endif %}
+    <p class="small muted mono" style="margin-top:0">{{ audio_name }}</p>
+    <label>전사 원문</label>
+    <blockquote class="transcript">{{ state.transcript or "-" }}</blockquote>
+    {% if state.mentioned_email %}
+    <p class="small">음성에서 언급된 이메일 · <span class="mono">{{ state.mentioned_email }}</span></p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <h2>🔁 실행 경로</h2>
+  {% if executed %}
+  <ol class="flow">
+    {% for e in executed %}
+    <li>
+      {% if not loop.first %}<span class="flow-arrow">→</span>{% endif %}
+      <span class="chip {{ e.node }}">
+        {{ NODE_LABELS[e.node] }}
+        {% if e.node == "critique_draft" and e.quality_score is not none %}
+        <span class="badge {{ 'ok' if e.quality_score >= PASS_SCORE else 'warn' }}">{{ e.quality_score }}점</span>
+        {% elif e.node == "refine_draft" %}
+        <span class="badge">{{ e.iteration_count }}회차</span>
+        {% endif %}
+      </span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">실행 기록이 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>🧐 품질 검수 이력</h2>
+  {% if critiques %}
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th>회차</th><th>점수</th><th>체크 항목</th><th>피드백</th><th>검수한 제목</th></tr>
+      </thead>
+      <tbody>
+        {% for c in critiques %}
+        <tr>
+          <td style="white-space:nowrap">{{ c.iteration }}회차</td>
+          <td style="white-space:nowrap">
+            <span class="badge {{ 'ok' if c.score >= PASS_SCORE else 'warn' }}">{{ c.score }}점</span>
+            {% if c.llm_score != c.score %}<div class="small muted">LLM {{ c.llm_score }}점 → 보정</div>{% endif %}
+          </td>
+          <td>
+            {% for key, label in CHECK_LABELS.items() %}
+              {% if key in c.failed_checks %}<div class="check-fail">✗ {{ label }}</div>
+              {% else %}<div class="check-pass">✓ {{ label }}</div>{% endif %}
+            {% endfor %}
+          </td>
+          <td class="small">{{ c.feedback }}</td>
+          <td class="small muted">{{ c.subject }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">검수 기록이 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>📇 주소록 (실행 후)</h2>
+  {% if contacts %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>이름</th><th>이메일</th><th></th></tr></thead>
+      <tbody>
+        {% for name, email in contacts.items() %}
+        <tr class="{{ 'highlight' if name == state.recipient_name else '' }}">
+          <td>{{ name }}</td>
+          <td class="mono">{{ email }}</td>
+          <td>{% if name == state.recipient_name %}<span class="badge accent">이번 수신자 · {{ CONTACT_STATUS_LABELS.get(state.contact_status, "") }}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">주소록 정보가 없습니다.</p>
+  {% endif %}
+</section>
+
+<div class="actions">
+  <a class="btn" href="/">← 새 실행</a>
+  <a class="btn secondary" href="/v1/voice-mail/{{ thread_id | urlencode }}/history" target="_blank" rel="noopener">JSON 으로 보기</a>
+</div>
+{% endblock %}
